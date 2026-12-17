@@ -3,10 +3,13 @@ const path = require('path');
 const fs = require('fs');
 const { PluginSandboxHost } = require('./plugins/sandbox/plugin-host.js');
 const { WorkspaceService } = require('./workspace/workspace-service.js');
+const { extractFilePathsFromArgv } = require('./launch-files.js');
 
 let win;
 let pluginHost = null;
 let currentFilePath = null;
+let pendingLaunchFiles = [];
+let rendererReadyForExternalFiles = false;
 const recentFiles = [];
 const MAX_RECENTS = 10;
 const workspaceService = new WorkspaceService((change) => {
@@ -22,7 +25,26 @@ function addRecent(filePath) {
   if (recentFiles.length > MAX_RECENTS) recentFiles.pop();
 }
 
+function queueOrOpenFiles(filePaths) {
+  if (!Array.isArray(filePaths) || filePaths.length === 0) return;
+  if (rendererReadyForExternalFiles && win && !win.isDestroyed()) {
+    for (const filePath of filePaths) {
+      win.webContents.send('file:open-external', filePath);
+    }
+    if (win.isMinimized()) win.restore();
+    win.show();
+    win.focus();
+  } else {
+    for (const filePath of filePaths) {
+      if (!pendingLaunchFiles.includes(filePath)) {
+        pendingLaunchFiles.push(filePath);
+      }
+    }
+  }
+}
+
 function createWindow() {
+  rendererReadyForExternalFiles = false;
   win = new BrowserWindow({
     width: 900,
     height: 700,
@@ -41,6 +63,10 @@ function createWindow() {
   });
 
   win.loadFile(path.join(__dirname, 'index.html'));
+
+  win.webContents.on('did-start-loading', () => {
+    rendererReadyForExternalFiles = false;
+  });
 
   win.webContents.on('did-finish-load', () => {
     win.focus();
@@ -219,7 +245,7 @@ ipcMain.handle('file:save', async (_, arg) => {
 ipcMain.handle('file:open', async () => {
   const { filePaths, canceled } = await dialog.showOpenDialog(win, {
     title: 'Open File',
-    filters: [{ name: 'Markdown', extensions: ['md'] }],
+    filters: [{ name: 'Markdown', extensions: ['md', 'markdown', 'mdown', 'mkd', 'mkdn'] }],
     properties: ['openFile'],
   });
   if (canceled || !filePaths.length) return { canceled: true };
@@ -265,6 +291,12 @@ ipcMain.handle('file:createAndOpen', async (_, filePath) => {
 });
 
 ipcMain.handle('file:clearPath', () => { currentFilePath = null; });
+ipcMain.handle('file:consumeLaunchFiles', () => {
+  rendererReadyForExternalFiles = true;
+  const files = pendingLaunchFiles.slice();
+  pendingLaunchFiles = [];
+  return files;
+});
 ipcMain.handle('file:rename', async (_, { oldPath, newName }) => {
   try {
     if (!oldPath || !fs.existsSync(oldPath)) {
@@ -1061,7 +1093,31 @@ ipcMain.handle('export:pdf', async (_, markdown, theme) => {
   }
 });
 
-app.whenReady().then(createWindow);
+const gotTheLock = app.requestSingleInstanceLock();
+
+if (!gotTheLock) {
+  app.quit();
+} else {
+  pendingLaunchFiles = extractFilePathsFromArgv(process.argv, process.cwd(), app.isPackaged);
+
+  app.on('second-instance', (_event, commandLine, workingDirectory) => {
+    const files = extractFilePathsFromArgv(commandLine, workingDirectory || process.cwd(), app.isPackaged);
+    if (files.length > 0) {
+      queueOrOpenFiles(files);
+    } else if (win && !win.isDestroyed()) {
+      if (win.isMinimized()) win.restore();
+      win.show();
+      win.focus();
+    }
+  });
+
+  app.on('open-file', (event, filePath) => {
+    event.preventDefault();
+    if (filePath) queueOrOpenFiles([filePath]);
+  });
+
+  app.whenReady().then(createWindow);
+}
 app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
 
 // Cleanup on quit

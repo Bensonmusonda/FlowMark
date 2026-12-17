@@ -15,6 +15,12 @@ contextBridge.exposeInMainWorld('fileAPI', {
   },
   open:      ()         => ipcRenderer.invoke('file:open'),
   openPath:  (filePath) => ipcRenderer.invoke('file:openPath', filePath),
+  consumeLaunchFiles: () => ipcRenderer.invoke('file:consumeLaunchFiles'),
+  onOpenExternalFile: (callback) => {
+    const handler = (_, filePath) => callback(filePath);
+    ipcRenderer.on('file:open-external', handler);
+    return () => ipcRenderer.removeListener('file:open-external', handler);
+  },
   createAndOpen: (filePath) => ipcRenderer.invoke('file:createAndOpen', filePath),
   rename:    (oldPath, newName) => ipcRenderer.invoke('file:rename', { oldPath, newName }),
   clearPath: ()         => ipcRenderer.invoke('file:clearPath'),

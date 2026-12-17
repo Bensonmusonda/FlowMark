@@ -1,13 +1,13 @@
 {
     "name": "flowmark",
-    "version": "1.2.2",
+    "version": "1.2.3",
     "description": "Minimal distraction-free markdown editor",
     "main": "src/main.js",
     "author": "Benson Musonda",
     "license": "MIT",
     "scripts": {
         "build": "esbuild src/editor.js --bundle --outfile=src/editor.new.bundle.js --format=iife --platform=browser",
-        "test": "node test-completion.mjs && node test-frontmatter.mjs && node test-phase4.mjs && node test-table-navigation.mjs && node test-tabs-session.mjs && node test-plugins.mjs && node test-stage1.mjs && node test-workspace.mjs && node test-stage4.mjs && node test-click-positioning.mjs && node test-context-menu.mjs && node test-floating-widgets.mjs",
+        "test": "node test-completion.mjs && node test-frontmatter.mjs && node test-phase4.mjs && node test-table-navigation.mjs && node test-tabs-session.mjs && node test-plugins.mjs && node test-stage1.mjs && node test-workspace.mjs && node test-stage4.mjs && node test-click-positioning.mjs && node test-context-menu.mjs && node test-floating-widgets.mjs && node test-launch-files.mjs",
         "start": "npm run build && node_modules\\electron\\dist\\electron.exe .",
         "start:dev": "npm run build && node_modules\\electron\\dist\\electron.exe . --dev",
         "plugin:dev": "set FLOWMARK_DEV=1 && node_modules\\electron\\dist\\electron.exe .",
@@ -28,6 +28,21 @@
             "package.json",
             "LICENSE",
             "README.md"
+        ],
+        "fileAssociations": [
+            {
+                "ext": [
+                    "md",
+                    "markdown",
+                    "mdown",
+                    "mkd",
+                    "mkdn"
+                ],
+                "name": "FlowMark.Markdown",
+                "description": "Markdown Document",
+                "role": "Editor",
+                "icon": "icons/flowmark_dark.ico"
+            }
         ],
         "win": {
             "icon": "icons/flowmark_dark.ico",
@@ -52,7 +67,8 @@
             "perMachine": false,
             "allowToChangeInstallationDirectory": true,
             "installerIcon": "icons/flowmark_dark.ico",
-            "uninstallerIcon": "icons/flowmark_dark.ico"
+            "uninstallerIcon": "icons/flowmark_dark.ico",
+            "include": "scripts/installer.nsh"
         }
     },
     "devDependencies": {

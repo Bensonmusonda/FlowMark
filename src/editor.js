@@ -5567,10 +5567,37 @@ view.contentDOM.addEventListener('paste', async (event) => {
   }
 });
 
+async function openExternalFile(filePath) {
+  if (!filePath) return false;
+  hideQuickOpen();
+  const existing = tabManager.getByPath(filePath);
+  if (existing) {
+    hideWelcome();
+    tabManager.setActive(existing.id);
+    view.focus();
+    return true;
+  }
+  const result = await window.fileAPI.openPath(filePath);
+  if (result.canceled || !result.filePath) return false;
+  openFilePath(result.filePath, result.content);
+  view.focus();
+  return true;
+}
+
 async function initSession() {
   await initPlugins();
   const restored = await sessionManager.restore();
-  if (!restored) {
+
+  let openedLaunchFile = false;
+  if (window.fileAPI?.consumeLaunchFiles) {
+    const launchFiles = await window.fileAPI.consumeLaunchFiles();
+    for (const filePath of launchFiles || []) {
+      const opened = await openExternalFile(filePath);
+      if (opened) openedLaunchFile = true;
+    }
+  }
+
+  if (!restored && !openedLaunchFile) {
     const initialDoc = new Document({
       name: 'Welcome.md',
       editorState: createEditorState(startDoc),
@@ -5578,6 +5605,13 @@ async function initSession() {
     });
     tabManager.add(initialDoc, true);
   }
+
+  if (window.fileAPI?.onOpenExternalFile) {
+    window.fileAPI.onOpenExternalFile((filePath) => {
+      openExternalFile(filePath);
+    });
+  }
+
   updateDocumentTitleInput();
   view.focus();
 }
